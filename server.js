@@ -2,77 +2,47 @@ const express = require("express");
 const { MongoClient } = require("mongodb");
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
+const MONGODB_URI = process.env.MONGODB_URI;
 
-// Middleware
+if (!MONGODB_URI) {
+    throw new Error("Set the MONGODB_URI environment variable before starting the server.");
+}
+
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
-
-// Serve HTML file
 app.use(express.static(__dirname));
 
-// MongoDB Connection
-const url = "mongodb://admin:password@localhost:27017/?authSource=admin";
-
-const client = new MongoClient(url);
-
+const client = new MongoClient(MONGODB_URI);
 let collection;
 
-// Connect to MongoDB
-async function connectDB() {
+async function startServer() {
     try {
         await client.connect();
-
+        collection = client.db("user-accounts").collection("user");
         console.log("Connected to MongoDB");
 
-        const db = client.db("user-accounts");
-        collection = db.collection("user");
+        app.post("/submit", async (req, res) => {
+            try {
+                await collection.insertOne({
+                    name: req.body.name,
+                    email: req.body.email,
+                    interest: req.body.interest
+                });
+                res.send('<h2>User saved successfully</h2><p>The data was inserted into MongoDB.</p><a href="/">Go back</a>');
+            } catch (err) {
+                console.error("Insert error:", err);
+                res.status(500).send("Error saving data");
+            }
+        });
 
-        console.log("Database Connected");
-    }
-    catch (err) {
-        console.log("MongoDB Connection Error:");
-        console.log(err);
+        app.listen(PORT, () => {
+            console.log(`Server running at http://localhost:${PORT}`);
+        });
+    } catch (err) {
+        console.error("Could not connect to MongoDB:", err);
+        process.exitCode = 1;
     }
 }
 
-connectDB();
-
-// Submit Route
-app.post("/submit", async (req, res) => {
-
-    console.log("========== FORM SUBMITTED ==========");
-    console.log("Received Data:", req.body);
-
-    try {
-
-        const result = await collection.insertOne({
-            name: req.body.name,
-            email: req.body.email,
-            interest: req.body.interest
-        });
-
-        console.log("Inserted Successfully");
-        console.log(result);
-
-        res.send(`
-            <h2>User Saved Successfully</h2>
-            <p>The data has been inserted into MongoDB.</p>
-            <a href="/">Go Back</a>
-        `);
-
-    }
-    catch (err) {
-
-        console.log("Insert Error:");
-        console.log(err);
-
-        res.status(500).send("Error Saving Data");
-
-    }
-
-});
-
-app.listen(PORT, () => {
-    console.log(`Server running at http://localhost:${PORT}`);
-});
+startServer();
